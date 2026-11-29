@@ -1,11 +1,18 @@
 // controllers/inventory/units.js
 import InventoryUnit from "../../models/InventoryUnit.js";
 import InventoryItem from "../../models/InventoryItem.js";
-
+import { seedDefaultInventoryUnits } from "../../utils/defaultUnits.js";
 export const getUnits = async (req, res) => {
   try {
     const { businessId } = req;
-    const units = await InventoryUnit.find({ businessId }).sort({ name: 1 });
+    let units = await InventoryUnit.find({ businessId }).sort({ name: 1 });
+
+    // First visit for a business with no units yet: give it the starter set.
+    if (units.length === 0) {
+      await seedDefaultInventoryUnits(businessId);
+      units = await InventoryUnit.find({ businessId }).sort({ name: 1 });
+    }
+
     res.json(units);
   } catch (error) {
     console.error("Error fetching units:", error.message);
