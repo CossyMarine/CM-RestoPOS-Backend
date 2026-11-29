@@ -20,7 +20,20 @@ export const createUnit = async (req, res) => {
     if (!name || !abbreviation) {
       return res.status(400).json({ message: "Name and abbreviation are required" });
     }
-    const unit = await InventoryUnit.create({ businessId, name, abbreviation });
+    const cleanName = String(name).trim();
+    const cleanAbbr = String(abbreviation).trim();
+    const escapeRegExp = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const duplicate = await InventoryUnit.findOne({
+      businessId,
+      $or: [
+        { name: new RegExp(`^${escapeRegExp(cleanName)}$`, "i") },
+        { abbreviation: new RegExp(`^${escapeRegExp(cleanAbbr)}$`, "i") },
+      ],
+    });
+    if (duplicate) {
+      return res.status(409).json({ message: `A unit named "${duplicate.name}" (${duplicate.abbreviation}) already exists` });
+    }
+    const unit = await InventoryUnit.create({ businessId, name: cleanName, abbreviation: cleanAbbr });
     res.status(201).json(unit);
   } catch (error) {
     console.error("Error creating unit:", error.message);
