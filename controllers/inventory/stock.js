@@ -13,7 +13,35 @@ import {
   consumeBatchesForQuantity,
   buildBatchNumber,
 } from "./helpers.js";
+const withNeverStockedItems = async (businessId, balances, requestedLocationId = null) => {
+  let store;
+  try {
+    store = await resolveInventoryLocation(null, "Store", businessId);
+  } catch {
+    return balances;
+  }
+  if (requestedLocationId && String(requestedLocationId) !== String(store._id)) return balances;
 
+  const stockedItemIds = await InventoryStock.distinct("item", { businessId });
+  const unstocked = await InventoryItem.find({
+    businessId,
+    isActive: true,
+    _id: { $nin: stockedItemIds },
+  }).populate("unit", "name abbreviation");
+
+  const zeroRows = unstocked.map((item) => ({
+    _id: `unstocked-${item._id}`,
+    businessId,
+    item,
+    location: { _id: store._id, name: store.name, code: store.code },
+    quantity: 0,
+    isUnstocked: true,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+  }));
+
+  return [...balances, ...zeroRows];
+};
 export const getLocationStock = async (req, res) => {
   try {
     const { businessId } = req;
@@ -23,7 +51,7 @@ export const getLocationStock = async (req, res) => {
       .populate("location", "name code")
       .sort({ createdAt: -1 });
 
-    res.json(balances);
+    res.json(await withNeverStockedItems(businessId, balances, locationId));
   } catch (error) {
     console.error("Error fetching location stock:", error.message);
     res.status(500).json({ message: "Failed to fetch location stock" });
@@ -54,7 +82,7 @@ export const getAllLocationStock = async (req, res) => {
       .populate("location", "name code")
       .sort({ createdAt: -1 });
 
-    res.json(balances);
+   res.json(await withNeverStockedItems(businessId, balances));
   } catch (error) {
     console.error("Error fetching all location stock:", error.message);
     res.status(500).json({ message: "Failed to fetch all location stock" });
